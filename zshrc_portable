@@ -1,0 +1,61 @@
+alias c='clear'
+alias z='code ~/.zshrc && source ~/.zshrc'
+alias p='uv run main.py' 
+
+# Load the hook masking module (built into Zsh)
+autoload -Uz add-zsh-hook
+
+_smart_ls_full() {
+    # Ensure we are in Zsh and not a subshell that doesn't support this
+    [[ -n "$ZSH_VERSION" ]] || return
+
+    setopt local_options nullglob
+    echo ""
+
+    local -A ignored_files
+    local is_git=0
+    
+    # 1. Populate Git Ignore Map
+    if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        is_git=1
+        local git_out
+        # --others --ignored --exclude-standard --directory 
+        # is the most compatible way to get the top-level ignored items
+        git_out=$(git ls-files --others --ignored --exclude-standard --directory 2>/dev/null)
+        
+        while IFS= read -r line; do
+            [[ -n "$line" ]] && ignored_files[${line%/}]="1"
+        done <<< "$git_out"
+    fi
+
+    # 2. Print Visible Directories (Bold Cyan)
+    for d in *(/); do
+        if [[ -z "${ignored_files[$d]}" ]]; then
+            print -P "%B%F{cyan}$d%f%b"
+        fi
+    done
+
+    # 3. Print Visible Files
+    for f in *(^/); do
+        if [[ -z "${ignored_files[$f]}" ]]; then
+            echo "$f"
+        fi
+    done
+
+    # 4. Print Hidden/Ignored (Grey)
+    for item in *(ND); do
+        [[ "$item" == "." || "$item" == ".." ]] && continue
+        if [[ "$item" == .* ]] || [[ -n "${ignored_files[$item]}" ]]; then
+            print -P "%F{242}$item%f"
+        fi
+    done
+
+    echo ""
+}
+
+# Use the 'add-zsh-hook' function instead of defining chpwd() { ... }
+# This is much more stable if you use Oh My Zsh or other plugins.
+add-zsh-hook chpwd _smart_ls_full
+
+# Define the alias
+alias .='_smart_ls_full'
